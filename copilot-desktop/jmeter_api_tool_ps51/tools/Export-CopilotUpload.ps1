@@ -63,7 +63,7 @@ function Read-SourceText([string]$file) {
 function Get-TargetFiles([string[]]$paths) {
     $list = New-Object System.Collections.Generic.List[string]
     foreach ($p in $paths) {
-        $full = [System.IO.Path]::GetFullPath($p)
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)
         if ([System.IO.Directory]::Exists($full)) {
             foreach ($f in [System.IO.Directory]::GetFiles($full)) {
                 $ext = [System.IO.Path]::GetExtension($f).ToLowerInvariant()
@@ -185,7 +185,7 @@ function Write-Parts([string]$file, [string]$text, [string]$outDir) {
     }
 }
 
-$outFull = [System.IO.Path]::GetFullPath($OutDir)
+$outFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 if ($Clean -and [System.IO.Directory]::Exists($outFull)) { Remove-Item -LiteralPath $outFull -Recurse -Force }
 if (-not [System.IO.Directory]::Exists($outFull)) { [void][System.IO.Directory]::CreateDirectory($outFull) }
 

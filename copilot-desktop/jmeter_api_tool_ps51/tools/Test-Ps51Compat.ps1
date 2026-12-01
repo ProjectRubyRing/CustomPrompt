@@ -45,7 +45,7 @@ function Add-Finding([string]$file, [int]$line, [string]$level, [string]$rule, [
 function Get-TargetFiles([string[]]$paths) {
     $list = New-Object System.Collections.Generic.List[string]
     foreach ($p in $paths) {
-        $full = [System.IO.Path]::GetFullPath($p)
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)
         if ([System.IO.Directory]::Exists($full)) {
             foreach ($f in [System.IO.Directory]::GetFiles($full, '*.ps*1', [System.IO.SearchOption]::AllDirectories)) { $list.Add($f) }
         } elseif ([System.IO.File]::Exists($full)) {
@@ -122,6 +122,38 @@ function Get-ParamValueText($cmd, [string]$param) {
     return $null
 }
 
+function Test-TokenList([string]$file, $tokenList) {
+    # 展開可能文字列（ヒア文字列を含む）の $() 内のトークンは NestedTokens に入るので再帰的に検査する
+    if ($null -eq $tokenList) { return }
+    foreach ($t in $tokenList) {
+        $kind = $t.Kind.ToString()
+        if ($script:Ps7TokenKinds.ContainsKey($kind)) { Add-Finding $file $t.Extent.StartLineNumber 'Error' 'Ps7Operator' $script:Ps7TokenKinds[$kind] }
+        if ($t -is [System.Management.Automation.Language.StringExpandableToken]) { Test-TokenList $file $t.NestedTokens }
+    }
+}
+
+function Get-JoinPathPositionalCount($cmd) {
+    # コマンド名と、名前付きパラメータに結び付く値を除いた「本当の位置引数」の数を返す
+    $switches = @('Resolve', 'Verbose', 'Debug', 'WhatIf', 'Confirm')
+    $els = $cmd.CommandElements
+    $count = 0
+    $i = 1
+    while ($i -lt $els.Count) {
+        $e = $els[$i]
+        if ($e -is [System.Management.Automation.Language.CommandParameterAst]) {
+            $isSwitch = $false
+            foreach ($sw in $switches) {
+                if ($e.ParameterName.Length -ge 2 -and $sw.StartsWith($e.ParameterName, [System.StringComparison]::OrdinalIgnoreCase)) { $isSwitch = $true }
+            }
+            if ($null -eq $e.Argument -and -not $isSwitch) { $i++ }
+        } else {
+            $count++
+        }
+        $i++
+    }
+    return $count
+}
+
 function Test-OneFile([string]$file) {
     $bytes = [System.IO.File]::ReadAllBytes($file)
     $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
@@ -142,10 +174,7 @@ function Test-OneFile([string]$file) {
     $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
     foreach ($e in $errors) { Add-Finding $file $e.Extent.StartLineNumber 'Error' 'Syntax' $e.Message }
 
-    foreach ($t in $tokens) {
-        $kind = $t.Kind.ToString()
-        if ($script:Ps7TokenKinds.ContainsKey($kind)) { Add-Finding $file $t.Extent.StartLineNumber 'Error' 'Ps7Operator' $script:Ps7TokenKinds[$kind] }
-    }
+    Test-TokenList $file $tokens
 
     $cmds = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
     foreach ($c in $cmds) {
@@ -158,9 +187,8 @@ function Test-OneFile([string]$file) {
         }
         if ($script:Ps7Commands.ContainsKey($name)) { Add-Finding $file $line 'Error' 'Ps7Command' $script:Ps7Commands[$name] }
         if ($name -ieq 'Join-Path') {
-            $positional = 0
-            foreach ($e in $c.CommandElements) { if (-not ($e -is [System.Management.Automation.Language.CommandParameterAst])) { $positional++ } }
-            if ($positional -gt 3) { Add-Finding $file $line 'Error' 'JoinPath' 'Join-Path に子パスを 2 つ以上渡す書き方は PS7 専用です' }
+            $positional = Get-JoinPathPositionalCount $c
+            if ($positional -gt 2) { Add-Finding $file $line 'Error' 'JoinPath' 'Join-Path に子パスを 2 つ以上渡す書き方は PS7 専用です' }
         }
         $enc = Get-ParamValueText $c 'Encoding'
         if ($null -ne $enc) {
