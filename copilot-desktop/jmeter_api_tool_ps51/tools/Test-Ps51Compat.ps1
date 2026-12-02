@@ -132,26 +132,74 @@ function Test-TokenList([string]$file, $tokenList) {
     }
 }
 
-function Get-JoinPathPositionalCount($cmd) {
-    # コマンド名と、名前付きパラメータに結び付く値を除いた「本当の位置引数」の数を返す
-    $switches = @('Resolve', 'Verbose', 'Debug', 'WhatIf', 'Confirm')
+# Join-Path の Windows PowerShell 5.1 のパラメータ集合（本体 + 共通パラメータ）と別名。
+# AdditionalChildPath / ProgressAction / LiteralPath / WhatIf / Confirm は 5.1 の Join-Path には無い。
+# InformationAction の別名は、5.1 当時の ia と、現行のドキュメントに出る infa の両方を認める。
+$script:JoinPathParamDefs = @(
+    @{ Name = 'Path'; IsSwitch = $false; IsPath = $true; IsChildPath = $false; Aliases = @('PSPath') },
+    @{ Name = 'ChildPath'; IsSwitch = $false; IsPath = $false; IsChildPath = $true; Aliases = @() },
+    @{ Name = 'Resolve'; IsSwitch = $true; IsPath = $false; IsChildPath = $false; Aliases = @() },
+    @{ Name = 'Credential'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @() },
+    @{ Name = 'UseTransaction'; IsSwitch = $true; IsPath = $false; IsChildPath = $false; Aliases = @('usetx') },
+    @{ Name = 'Verbose'; IsSwitch = $true; IsPath = $false; IsChildPath = $false; Aliases = @('vb') },
+    @{ Name = 'Debug'; IsSwitch = $true; IsPath = $false; IsChildPath = $false; Aliases = @('db') },
+    @{ Name = 'ErrorAction'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('ea') },
+    @{ Name = 'WarningAction'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('wa') },
+    @{ Name = 'InformationAction'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('ia', 'infa') },
+    @{ Name = 'ErrorVariable'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('ev') },
+    @{ Name = 'WarningVariable'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('wv') },
+    @{ Name = 'InformationVariable'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('iv') },
+    @{ Name = 'OutVariable'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('ov') },
+    @{ Name = 'OutBuffer'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('ob') },
+    @{ Name = 'PipelineVariable'; IsSwitch = $false; IsPath = $false; IsChildPath = $false; Aliases = @('pv') }
+)
+
+# 5.1 のバインドと同じく、パラメータ名と別名に対する一意な接頭辞だけを採用する（曖昧・未知は $null）
+function Resolve-JoinPathParameter([string]$used) {
+    if ([string]::IsNullOrEmpty($used)) { return $null }
+    $hits = New-Object System.Collections.Generic.List[object]
+    foreach ($p in $script:JoinPathParamDefs) {
+        $ok = $false
+        if ($p.Name.StartsWith($used, [System.StringComparison]::OrdinalIgnoreCase)) { $ok = $true }
+        else {
+            foreach ($al in $p.Aliases) {
+                if ($al.StartsWith($used, [System.StringComparison]::OrdinalIgnoreCase)) { $ok = $true; break }
+            }
+        }
+        if ($ok) { $hits.Add($p) }
+    }
+    if ($hits.Count -eq 1) { return $hits[0] }
+    return $null
+}
+
+function Get-JoinPathArgAnalysis($cmd) {
+    # 本当の位置引数の数と、5.1 で許される位置引数の上限（Path / ChildPath を名前付きで指定済みなら減らす）を返す
     $els = $cmd.CommandElements
-    $count = 0
+    $positional = 0
+    $namedPath = $false
+    $namedChild = $false
     $i = 1
     while ($i -lt $els.Count) {
         $e = $els[$i]
         if ($e -is [System.Management.Automation.Language.CommandParameterAst]) {
+            $def = Resolve-JoinPathParameter $e.ParameterName
             $isSwitch = $false
-            foreach ($sw in $switches) {
-                if ($e.ParameterName.Length -ge 2 -and $sw.StartsWith($e.ParameterName, [System.StringComparison]::OrdinalIgnoreCase)) { $isSwitch = $true }
+            if ($null -ne $def) {
+                $isSwitch = [bool]$def.IsSwitch
+                if ([bool]$def.IsPath) { $namedPath = $true }
+                if ([bool]$def.IsChildPath) { $namedChild = $true }
             }
+            # 値付きパラメータで、AST に値がくっついていないときは次の要素を値として読み飛ばす
             if ($null -eq $e.Argument -and -not $isSwitch) { $i++ }
         } else {
-            $count++
+            $positional++
         }
         $i++
     }
-    return $count
+    $allowed = 2
+    if ($namedPath) { $allowed-- }
+    if ($namedChild) { $allowed-- }
+    return @{ Positional = $positional; Allowed = $allowed }
 }
 
 function Test-OneFile([string]$file) {
@@ -187,8 +235,8 @@ function Test-OneFile([string]$file) {
         }
         if ($script:Ps7Commands.ContainsKey($name)) { Add-Finding $file $line 'Error' 'Ps7Command' $script:Ps7Commands[$name] }
         if ($name -ieq 'Join-Path') {
-            $positional = Get-JoinPathPositionalCount $c
-            if ($positional -gt 2) { Add-Finding $file $line 'Error' 'JoinPath' 'Join-Path に子パスを 2 つ以上渡す書き方は PS7 専用です' }
+            $jp = Get-JoinPathArgAnalysis $c
+            if ($jp.Positional -gt $jp.Allowed) { Add-Finding $file $line 'Error' 'JoinPath' 'Join-Path に子パスを 2 つ以上渡す書き方は PS7 専用です' }
         }
         $enc = Get-ParamValueText $c 'Encoding'
         if ($null -ne $enc) {
