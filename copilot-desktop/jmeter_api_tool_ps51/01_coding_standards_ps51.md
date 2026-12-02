@@ -28,7 +28,7 @@
 - ファイルの読み書きは **`Get-Content` / `Set-Content` / `Out-File` を使わず .NET API** で行う（5.1 と 7 で既定の文字コードが違うため）。
   - 読む: `[System.IO.File]::ReadAllBytes()` → 共通関数 `Decode-TextBytes`（BOM → UTF-8 厳格 → CP932 の順に判別）
   - 書く: `Write-TextFile $path $text $bom`（UTF-8。`$bom = $true` は Excel で開く CSV 用）。JMX は BOM なし UTF-8・LF。
-- パスは `[System.IO.Path]::GetFullPath()` で絶対パスにしてから .NET API に渡す（.NET のカレントは PowerShell の `$PWD` と違う）。
+- パスは `$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)` で絶対パスにしてから .NET API に渡す（.NET のカレントは PowerShell の `$PWD` と違うため、`[System.IO.Path]::GetFullPath()` は `Set-Location` 後に別の場所を指す）。
 - `-LiteralPath` を使う（`[` `]` を含むファイル名対策）。`Test-Path -LiteralPath $p -PathType Leaf`。
 - 改行は内部では **LF に正規化**（`NormNl`）し、書き出すときに決める。
 

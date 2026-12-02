@@ -37,9 +37,9 @@ function Read-SourceText([string]$file) {
     catch { throw ('UTF-8 として読めません（UTF-8 BOM 付きで保存してください）: ' + $file) }
 }
 
-$root = [System.IO.Path]::GetFullPath($RootDir)
-$src = [System.IO.Path]::GetFullPath($SrcDir)
-$out = [System.IO.Path]::GetFullPath($OutFile)
+$root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RootDir)
+$src = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SrcDir)
+$out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
 if (-not [System.IO.Directory]::Exists($src)) { throw ('src フォルダがありません: ' + $src) }
 
 $files = New-Object System.Collections.Generic.List[string]
