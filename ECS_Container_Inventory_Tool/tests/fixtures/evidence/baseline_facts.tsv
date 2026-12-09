@@ -1,0 +1,4 @@
+META	service	baseline
+RPM	bash	5.1.8-9.el9.x86_64
+RPM	java-21-openjdk-headless	21.0.8.0.9-1.el9.x86_64
+META	end	ok

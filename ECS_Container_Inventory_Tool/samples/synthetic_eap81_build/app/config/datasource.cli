@@ -1,0 +1,9 @@
+# 合成サンプル: PostgreSQL のドライバーとデータソースを追加 (ビルド時にオフラインで適用)
+embed-server --server-config=standalone-ecs.xml --std-out=echo
+batch
+/subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-xa-datasource-class-name=org.postgresql.xa.PGXADataSource)
+data-source add --name=AppDS --jndi-name=java:jboss/datasources/AppDS --driver-name=postgresql --connection-url=${env.DB_URL} --user-name=${env.DB_USER} --password=${env.DB_PASSWORD}
+/subsystem=undertow/server=default-server/http-listener=default:write-attribute(name=proxy-address-forwarding,value=true)
+/system-property=app.env:add(value=ecs)
+run-batch
+stop-embedded-server

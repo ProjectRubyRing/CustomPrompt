@@ -1,0 +1,25 @@
+META	service	app
+META	date	2026-12-10T00:00:00Z
+OS	Red Hat Enterprise Linux 9.6 (Plow)	9.6
+JAVA	openjdk version "21.0.8" 2025-07-15 LTS
+EAP	Red Hat JBoss Enterprise Application Platform - Version 8.1.9.GA
+USER	uid=185(jboss) gid=185(jboss) groups=185(jboss)
+RPM	java-21-openjdk-headless	21.0.8.0.9-1.el9.x86_64
+RPM	jq	1.6-17.el9.x86_64
+RPM	unzip	6.0-58.el9.x86_64
+RPM	procps-ng	3.3.17-14.el9.x86_64
+RPM	shadow-utils	4.9-12.el9.x86_64
+RPM	oniguruma	6.9.6-1.el9.6.x86_64
+RPM	bash	5.1.8-9.el9.x86_64
+CMD	aws	/usr/local/bin/aws
+CMD	java	/usr/bin/java
+FILEMISS	/opt/tools/debug-tools.sh
+FILE	/usr/local/bin/entrypoint.sh	-rwxr-xr-x root:root 512
+MODULE	org.postgresql
+MODULE	org.jboss.as.server
+MODULE	com.example.unknown
+DEPLOY	ROOT.war
+DEPLOY	ROOT.war.deployed
+DEPLOY	mystery.war
+ENVKEY	JAVA_HOME
+META	end	ok
